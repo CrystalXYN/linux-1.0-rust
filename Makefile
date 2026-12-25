@@ -7,6 +7,7 @@
 #   make run        在 QEMU 中启动 ISO
 #   make run-zimage 在 QEMU 中以软盘方式启动 zImage
 #   make run-kernel 在 QEMU 中以 -kernel 方式启动 zImage（bzImage 协议）
+#   make run-nographic 无头启动，直接在终端里用 shell（串口控制台）
 #   make clean      清理产物
 
 NAME      := linux-rs
@@ -17,7 +18,7 @@ ISO_DIR   := build/iso
 ZIMAGE    := build/zImage
 OBJCOPY   := $(shell command -v llvm-objcopy 2>/dev/null || command -v objcopy)
 
-.PHONY: all build iso zimage run run-zimage run-kernel clean
+.PHONY: all build iso zimage run run-zimage run-kernel run-nographic clean
 
 all: build
 
@@ -52,6 +53,9 @@ run-zimage: zimage
 run-kernel: zimage
 	timeout 30 qemu-system-x86_64 -kernel $(ZIMAGE) -display none -serial stdio \
 		-monitor none -no-reboot -no-shutdown -m 256M || true
+
+run-nographic: zimage
+	qemu-system-x86_64 -kernel $(ZIMAGE) -nographic -monitor none -m 256M
 
 clean:
 	cargo clean

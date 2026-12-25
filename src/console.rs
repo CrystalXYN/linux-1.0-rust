@@ -11,6 +11,11 @@ pub fn init() {
     vga::init();
 }
 
+/// 读取一个按键：优先 PS/2 键盘，其次串口（无头环境）。
+pub fn try_read_char() -> Option<u8> {
+    crate::drivers::keyboard::read_char().or_else(serial::try_read)
+}
+
 pub fn _print(args: fmt::Arguments) {
     // 关中断 + 自旋：避免在输出过程中被抢占导致输出交错或死锁
     let flags = crate::arch::cpu::save_and_disable();

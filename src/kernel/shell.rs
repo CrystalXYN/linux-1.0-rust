@@ -1,4 +1,4 @@
-//! 内核 shell：作为普通内核线程运行，从键盘读取命令行。
+//! 内核 shell：作为普通内核线程运行，从 PS/2 键盘或串口读取命令行。
 //!
 //! 支持的命令见 `help`。对标 Linux 1.0 时代的简陋交互。
 //! 注意：VGA 文本模式只支持 CP437 字符集，因此所有面向屏幕的文案保持 ASCII。
@@ -7,8 +7,8 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use crate::drivers::{keyboard, vga};
-use crate::{fs, kprint, kprintln};
+use crate::drivers::vga;
+use crate::{console, fs, kprint, kprintln};
 
 const PROMPT: &str = "linux-rs:/$ ";
 
@@ -30,7 +30,7 @@ pub extern "C" fn shell_task() {
 fn read_line() -> String {
     let mut line: Vec<u8> = Vec::new();
     loop {
-        match keyboard::read_char() {
+        match console::try_read_char() {
             Some(b'\n') => {
                 kprintln!();
                 return String::from_utf8_lossy(&line).to_string();

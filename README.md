@@ -20,7 +20,8 @@
 - **中断与调度**：GDT/TSS（含 IST 双故障栈）、48 项 IDT、8259A 重映射、100Hz PIT、
   PS/2 键盘、抢占式轮转调度与上下文切换
 - **文件系统**：ramfs（`/dev/tty`、`/dev/null`、`/proc/meminfo|uptime|version`、`/etc/motd|issue`）
-- **内置 shell**：`help ls cat echo write append touch mkdir rm ps free uptime uname clear halt`
+- **内置 shell**：`help ls cat echo write append touch mkdir rm ps free uptime uname clear halt`，
+  输入来自 PS/2 键盘或 COM1 串口，因此 `-nographic` 下也能完整交互
 
 ## 目录结构
 
@@ -58,6 +59,7 @@ make iso        # 生成 build/linux-rs.iso（GRUB / Multiboot2）
 make run-kernel # qemu -kernel build/zImage
 make run-zimage # qemu -fda build/zImage
 make run        # qemu -cdrom build/linux-rs.iso
+make run-nographic # 无头启动，直接在终端里敲命令（串口控制台）
 
 python3 tools/drive_qemu.py --kernel   # 自动打字 + 截图（也支持 --zimage / 默认 ISO）
 ```
