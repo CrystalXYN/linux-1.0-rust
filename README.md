@@ -40,13 +40,15 @@ stage2/
   src/main.rs        Rust 解压器（链接基址 0x100000）
 tools/
   mkzimage.py        组装 zImage 并回填 bzImage 头字段
+  elf2bin.py         ELF64 → 裸二进制（替代 objcopy，可跨架构构建）
   drive_qemu.py      通过 QEMU monitor 注入按键验证 shell、抓 VGA 截图
 ```
 
 ## 构建与运行
 
-需要：Rust nightly/stable + `x86_64-unknown-none` target、`nasm`、`llvm-objcopy`、
-`grub-mkrescue`（仅 ISO）、`qemu-system-x86_64`。
+需要：Rust（stable 即可）+ `x86_64-unknown-none` target、`nasm`、`python3`；
+ISO 另需 `grub-mkrescue`；运行需要 `qemu-system-x86_64`。
+导出裸二进制走 `tools/elf2bin.py`，不需要 objcopy/llvm-objcopy。
 
 ```bash
 rustup target add x86_64-unknown-none
@@ -61,6 +63,28 @@ make run        # qemu -cdrom build/linux-rs.iso
 
 python3 tools/drive_qemu.py --kernel   # 自动打字 + 截图（也支持 --zimage / 默认 ISO）
 ```
+
+### 在 Android / Termux 上
+
+Termux 装不了 rustup（`aarch64-linux-android` 不是 rustup 支持的 host），
+`pkg install rust` 自带的工具链也没有 `x86_64-unknown-none` 的 `core`，
+所以手机上无法原生交叉编译本项目。可行做法：
+
+1. push 到 GitHub 后由 [.github/workflows/build.yml](.github/workflows/build.yml)
+   在 Actions 里构建，下载 `linux-rs-bootable` artifact（含 `zImage` 和 ISO）；
+2. 或在任一 PC（Linux/WSL/macOS）上 `make zimage`，把产物拷到手机；
+3. 手机上运行：
+
+```bash
+pkg install x11-repo
+pkg install qemu-system-x86-64-headless
+qemu-system-x86-64 -kernel zImage -m 256M          # 需要 Termux:X11 之类的显示
+qemu-system-x86-64 -kernel zImage -m 256M -display none -serial stdio   # 只看日志，不能打字
+```
+
+注意内核的键盘输入走 PS/2，`-display none` 下只能看串口日志；
+要在纯终端里操作，需要给内核加串口控制台（尚未实现）。
+
 
 ## zImage 布局（与 1.0 对应）
 

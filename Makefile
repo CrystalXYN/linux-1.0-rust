@@ -15,7 +15,6 @@ KERNEL    := target/$(TARGET)/release/$(NAME)
 ISO       := build/$(NAME).iso
 ISO_DIR   := build/iso
 ZIMAGE    := build/zImage
-OBJCOPY   := $(shell command -v llvm-objcopy 2>/dev/null || command -v objcopy)
 
 .PHONY: all build iso zimage run run-zimage run-kernel clean
 
@@ -36,8 +35,8 @@ zimage: build
 	@mkdir -p build
 	nasm -f bin -o build/bootsect.bin stage2/bootsect.nasm
 	nasm -f bin -o build/stage2.asm.bin stage2/boot16.nasm
-	$(OBJCOPY) -O binary target/$(TARGET)/release/stage2 build/stage2.rust.bin
-	$(OBJCOPY) -O binary $(KERNEL) build/kernel.flat
+	python3 tools/elf2bin.py target/$(TARGET)/release/stage2 build/stage2.rust.bin
+	python3 tools/elf2bin.py $(KERNEL) build/kernel.flat
 	python3 tools/mkzimage.py
 	@ls -lh $(ZIMAGE)
 
