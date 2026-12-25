@@ -1,0 +1,9 @@
+[package]
+name = "stage2"
+version = "1.0.0"
+edition = "2021"
+description = "zImage stage2 解压器：把压缩内核自解压到 16MiB 并跳入"
+build = "build.rs"
+
+[dependencies]
+miniz_oxide = { version = "0.8", default-features = false }

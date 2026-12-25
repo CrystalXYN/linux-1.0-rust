@@ -1,0 +1,21 @@
+[package]
+name = "linux-rs"
+version = "1.0.0"
+edition = "2021"
+description = "A Rust re-implementation of the architectural core of Linux 1.0"
+build = "build.rs"
+
+[workspace]
+members = ["stage2"]
+
+[dependencies]
+
+[profile.dev]
+panic = "abort"
+opt-level = 1
+
+[profile.release]
+panic = "abort"
+opt-level = 2
+lto = true
+codegen-units = 1

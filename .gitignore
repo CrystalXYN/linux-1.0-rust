@@ -1,0 +1,7 @@
+# cargo / 构建产物
+/target/
+/build/
+
+# 编辑器与系统垃圾
+*.swp
+.DS_Store
