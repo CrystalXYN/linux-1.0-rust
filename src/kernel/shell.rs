@@ -71,6 +71,8 @@ fn execute(line: &str) {
             kprintln!("  mkdir <dir>         create directory");
             kprintln!("  rm <file>           remove file");
             kprintln!("  ps                  list tasks");
+            kprintln!("  run                 run the built-in user-mode ELF program");
+            kprintln!("  syscalls            list system calls");
             kprintln!("  free                memory usage");
             kprintln!("  uptime              time since boot");
             kprintln!("  uname               system information");
@@ -152,6 +154,14 @@ fn execute(line: &str) {
                 crate::kernel::sched::current_name(),
                 crate::kernel::sched::current_id()
             );
+        }
+        "run" => {
+            let status = crate::kernel::exec::exec(crate::kernel::exec::INIT_IMAGE);
+            kprintln!("[exec] process exited with status {}", status);
+        }
+        "syscalls" => {
+            kprintln!("int 0x80 ABI: rax=nr, rdi/rsi/rdx=args, rax=result");
+            kprintln!("  {}", crate::kernel::syscall::names());
         }
         "free" => {
             let (allocated, available) = crate::mm::frame::stats();

@@ -46,6 +46,45 @@ pub fn map(virt: u64, phys: u64, flags: u64) -> bool {
     true
 }
 
+/// 把 [start,end) 覆盖的 2MiB 大页标记为用户可访问。
+///
+/// U/S 位在 PML4/PDPT/PD 每一级都要置位，缺一级 ring3 访问就会 #PF。
+/// 只支持 1GiB 以内的区间（本内核的恒等映射范围）。
+pub fn allow_user_range(start: u64, end: u64) -> bool {
+    if end <= start || end > 0x4000_0000 {
+        return false;
+    }
+
+    let pml4 = table(cpu::read_cr3());
+    let pml4_entry = pml4[0];
+    if pml4_entry & PRESENT == 0 || pml4_entry & HUGE != 0 {
+        return false;
+    }
+    pml4[0] = pml4_entry | USER;
+
+    let pdpt = table(pml4_entry);
+    let pdpt_entry = pdpt[0];
+    if pdpt_entry & PRESENT == 0 || pdpt_entry & HUGE != 0 {
+        return false;
+    }
+    pdpt[0] = pdpt_entry | USER;
+
+    let pd = table(pdpt_entry);
+    let mut addr = start & !(0x20_0000 - 1);
+    while addr < end {
+        let index = ((addr >> 21) & 0x1FF) as usize;
+        if pd[index] & PRESENT == 0 || pd[index] & HUGE == 0 {
+            return false;
+        }
+        pd[index] |= USER;
+        addr += 0x20_0000;
+    }
+
+    // 重载 CR3 刷新 TLB，让新权限立刻生效
+    cpu::write_cr3(cpu::read_cr3());
+    true
+}
+
 /// 查询虚拟地址对应的物理地址
 pub fn translate(virt: u64) -> Option<u64> {
     let mut current = table(cpu::read_cr3());

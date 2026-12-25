@@ -20,7 +20,9 @@
 - **中断与调度**：GDT/TSS（含 IST 双故障栈）、48 项 IDT、8259A 重映射、100Hz PIT、
   PS/2 键盘、抢占式轮转调度与上下文切换
 - **文件系统**：ramfs（`/dev/tty`、`/dev/null`、`/proc/meminfo|uptime|version`、`/etc/motd|issue`）
-- **内置 shell**：`help ls cat echo write append touch mkdir rm ps free uptime uname clear halt`，
+- **用户态**：GDT 里已有 ring3 段，`int 0x80` 系统调用门（DPL=3）、ELF64 加载器、
+  嵌入内核的用户程序（构建期由 rustc 编译并链接到 0x400000），`run` 从 shell 启动它
+- **内置 shell**：`help ls cat echo write append touch mkdir rm ps run syscalls free uptime uname clear halt`，
   输入来自 PS/2 键盘或 COM1 串口，因此 `-nographic` 下也能完整交互
 
 ## 目录结构
@@ -33,8 +35,11 @@ src/
   arch/              gdt / idt / pic / pit / io / cpu
   mm/                物理帧、堆、分页
   drivers/           vga 文本终端、串口、键盘
-  kernel/            调度器、定时器、shell、panic
+  kernel/            调度器、定时器、shell、panic、系统调用、ELF 加载
   fs/                ramfs
+user/
+  main.rs            用户态示例程序（no_std，通过 int 0x80 请求内核服务）
+  user.ld            链接到 0x400000 的用户程序链接脚本
 stage2/
   bootsect.nasm      512 字节引导扇区（含 bzImage 头前半）
   boot16.nasm        setup 桩：E820 / A20 / GDT / 保护模式 / 进 64 位
@@ -75,6 +80,27 @@ python3 tools/drive_qemu.py --kernel   # 自动打字 + 截图（也支持 --zim
 内核基址 0x1000000（16MiB），对齐 1.0 的 `code32_start`；
 setup 在 0x90200 运行，若被加载器放到别处（QEMU 协议 ≥0x202 会装到 0x10000）会先自我搬运。
 
+## 用户态与系统调用
+
+`run` 会把内嵌的用户程序装进 4–8MiB 的用户区，然后用 `iretq` 切到 ring3（CPL=3）执行；
+用户程序只能通过 `int 0x80` 请求内核服务，退出（或触发异常）后回到 shell。
+
+| 地址 | 用途 |
+|---|---|
+| 0x400000..0x600000 | 用户程序映像（ELF 的 PT_LOAD 段） |
+| 0x600000..0x800000 | 用户栈，栈顶 0x800000 |
+
+| RAX | 调用 | 参数 | 返回 |
+|---|---|---|---|
+| 0 | `exit(status)` | RDI = 退出码 | 不返回 |
+| 1 | `write(fd, buf, len)` | RDI=fd（1/2 走控制台）、RSI=buf、RDX=len | 写入字节数或 -1 |
+| 2 | `getpid()` | — | 任务号 |
+| 3 | `yield()` | — | 0 |
+
+某个用户程序非法访问内存（例如写内核区）时，内核只打印现场并回收该进程（退出码 128+向量），
+不会拖垮系统。用户程序不是 workspace 成员：`build.rs` 用 rustc 直接把它编译到 0x400000，
+再以 `include_bytes!` 嵌入内核镜像。
+
 ## 与 Linux 1.0 的对应关系
 
 | Linux 1.0 | 本项目 |
@@ -86,9 +112,14 @@ setup 在 0x90200 运行，若被加载器放到别处（QEMU 协议 ≥0x202 �
 | `mm/` | `src/mm/` |
 | `kernel/` | `src/kernel/` |
 | `fs/` | `src/fs/` |
+| `fs/exec.c`（binfmt_elf.c） | `src/kernel/exec.rs` |
+| `kernel/sys.c`（sys_call_table） | `src/kernel/syscall.rs` |
+| 用户态程序的 `_start` | `user/main.rs` |
 
 ## 限制
 
-- 单 CPU、无用户态、无 ELF 加载器，shell 命令全部内置
+- 单 CPU；一次只运行一个用户程序，且与内核共用同一套页表（没有 fork，也没有按进程独立的
+  页表/地址空间），文件系统里还不能存放可执行文件，用户程序在构建期嵌入内核
+- 用户态执行期间关闭内核抢占（时钟中断照常走），这样返回路径不会被切走
 - ramfs 全在内存里，重启即丢
 - 面向屏幕的文案为 ASCII（VGA 文本模式是 CP437），串口日志为英文

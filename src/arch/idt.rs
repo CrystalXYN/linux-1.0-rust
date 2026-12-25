@@ -93,7 +93,7 @@ declare_isrs!(
     isr0, isr1, isr2, isr3, isr4, isr5, isr6, isr7, isr8, isr9, isr10, isr11, isr12, isr13, isr14,
     isr15, isr16, isr17, isr18, isr19, isr20, isr21, isr22, isr23, isr24, isr25, isr26, isr27,
     isr28, isr29, isr30, isr31, isr32, isr33, isr34, isr35, isr36, isr37, isr38, isr39, isr40,
-    isr41, isr42, isr43, isr44, isr45, isr46, isr47,
+    isr41, isr42, isr43, isr44, isr45, isr46, isr47, isr128,
 );
 
 static ISR_TABLE: [unsafe extern "C" fn(); 48] = [
@@ -172,6 +172,8 @@ ISR_NOERR 44
 ISR_NOERR 45
 ISR_NOERR 46
 ISR_NOERR 47
+/* 系统调用门：int 0x80（DPL=3，用户态可直接触发） */
+ISR_NOERR 128
 
 isr_common:
     pushq %rax
@@ -264,6 +266,8 @@ pub fn init() {
         };
         core::arch::asm!("lidt [{}]", in(reg) &idtr, options(nostack));
     }
+    // int 0x80：系统调用门，允许 ring3 触发
+    set_user_gate(0x80, isr128 as u64);
 }
 
 /// 允许某个向量从用户态触发（DPL=3），用于系统调用
@@ -286,11 +290,31 @@ pub extern "C" fn interrupt_dispatch(frame: &mut InterruptFrame) {
                 _ => {}
             }
         }
-        _ => {}
+        _ => {
+            if frame.vector == 0x80 {
+                crate::kernel::syscall::dispatch(frame);
+            }
+        }
     }
 }
 
 fn handle_exception(frame: &mut InterruptFrame) -> ! {
+    // 用户态（ring3）里的异常不拖垮内核：打印现场后终止该用户进程，回到 shell。
+    if frame.cs & 3 == 3 {
+        kprintln!();
+        kprintln!(
+            "*** USER PROCESS FAULT: {} (vector {}) ***",
+            exception_name(frame.vector),
+            frame.vector
+        );
+        kprintln!(
+            "  rip={:#018x} rsp={:#018x} error={:#x}",
+            frame.rip,
+            frame.rsp,
+            frame.error
+        );
+        crate::kernel::syscall::terminate(128 + frame.vector as i64);
+    }
     kprintln!();
     kprintln!("*** KERNEL EXCEPTION: {} (vector {}) ***", exception_name(frame.vector), frame.vector);
     kprintln!("  error={:#x} rip={:#018x} cs={:#x} rflags={:#x}", frame.error, frame.rip, frame.cs, frame.rflags);

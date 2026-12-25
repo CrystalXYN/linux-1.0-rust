@@ -73,9 +73,13 @@ fn add_available(mut start: u64, end: u64) {
     }
 }
 
-/// 公共保留区间：低端 1MiB（BIOS/VGA/实模式）与内核镜像本身
+/// 公共保留区间：低端 1MiB（BIOS/VGA/实模式）、用户进程区（0x400000..0x800000）
+/// 与内核镜像本身
 fn reserve_common() {
     reserve(0, 0x10_0000);
+    // 用户区由 ELF 加载器直接使用：必须从空闲表里扣掉，
+    // 否则堆会分配到这里和用户进程撞车。
+    reserve(crate::mm::USER_BASE, crate::mm::USER_STACK_TOP);
     let kernel_start = core::ptr::addr_of!(__kernel_start) as u64;
     let kernel_end = align_up(core::ptr::addr_of!(__kernel_end) as u64, PAGE_SIZE);
     reserve(kernel_start, kernel_end);
